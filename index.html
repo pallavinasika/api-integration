@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Movie App</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<style>
+body {
+  background: linear-gradient(135deg, #141e30, #243b55);
+  color: white;
+  transition: 0.3s;
+}
+
+.dark {
+  background: #111;
+}
+
+.card {
+  transition: 0.3s;
+}
+.card:hover {
+  transform: scale(1.05);
+}
+
+.fav-btn {
+  cursor: pointer;
+}
+
+</style>
+</head>
+
+<body>
+
+<div class="container py-5 text-center">
+
+<h1>🎬 Ultimate Movie App</h1>
+
+<!-- Controls -->
+<div class="row mb-3">
+  <div class="col-md-4">
+    <input type="text" id="search" class="form-control" placeholder="Search movie...">
+  </div>
+
+  <div class="col-md-2">
+    <input type="number" id="year" class="form-control" placeholder="Year">
+  </div>
+
+  <div class="col-md-2">
+    <select id="type" class="form-control">
+      <option value="">All</option>
+      <option value="movie">Movie</option>
+      <option value="series">Series</option>
+    </select>
+  </div>
+
+  <div class="col-md-4">
+    <button class="btn btn-warning" onclick="searchMovies()">Search</button>
+    <button class="btn btn-secondary" onclick="clearSearch()">Clear</button>
+    <button class="btn btn-info" onclick="voiceSearch()">🎤</button>
+    <button class="btn btn-dark" onclick="toggleTheme()">🌙</button>
+  </div>
+</div>
+
+<h4>⭐ Favorites</h4>
+<div class="row mb-4" id="favorites"></div>
+
+<div id="loader" style="display:none;">
+  <div class="spinner-border"></div>
+</div>
+
+<p id="error" class="text-danger"></p>
+
+<div class="row" id="movies"></div>
+
+<!-- Pagination -->
+<div class="mt-3">
+  <button class="btn btn-light" onclick="prevPage()">Prev</button>
+  <button class="btn btn-light" onclick="nextPage()">Next</button>
+</div>
+
+</div>
+
+<!-- Modal -->
+<div class="modal fade" id="movieModal">
+  <div class="modal-dialog">
+    <div class="modal-content text-dark">
+      <div class="modal-header">
+        <h5 id="modalTitle"></h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p id="modalDetails"></p>
+        <a id="trailerLink" target="_blank" class="btn btn-danger">Watch Trailer</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+<script>
+const apiKey = "96eb04ed";
+let page = 1;
+let currentQuery = "";
+
+// Enter key search
+document.getElementById("search").addEventListener("keypress", e => {
+  if (e.key === "Enter") searchMovies();
+});
+
+// Theme
+function toggleTheme() {
+  document.body.classList.toggle("dark");
+}
+
+// Voice Search
+function voiceSearch() {
+  const recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+  recognition.onresult = function(event) {
+    document.getElementById("search").value = event.results[0][0].transcript;
+    searchMovies();
+  };
+  recognition.start();
+}
+
+// Clear
+function clearSearch() {
+  document.getElementById("search").value = "";
+  document.getElementById("year").value = "";
+  document.getElementById("type").value = "";
+  document.getElementById("movies").innerHTML = "";
+}
+
+// Favorites
+let favorites = JSON.parse(localStorage.getItem("favorites")) || [];
+
+function saveFav() {
+  localStorage.setItem("favorites", JSON.stringify(favorites));
+  displayFav();
+}
+
+function displayFav() {
+  let html = "";
+  favorites.forEach(m => {
+    html += `<div class="col-md-2"><img src="${m.Poster}" class="img-fluid"></div>`;
+  });
+  document.getElementById("favorites").innerHTML = html;
+}
+displayFav();
+
+function addFav(title, poster) {
+  favorites.push({Title: title, Poster: poster});
+  saveFav();
+}
+
+// Search Movies
+async function searchMovies() {
+  const q = document.getElementById("search").value;
+  const y = document.getElementById("year").value;
+  const t = document.getElementById("type").value;
+
+  currentQuery = q;
+
+  let url = `https://www.omdbapi.com/?apikey=${apiKey}&s=${q}&page=${page}`;
+  if (y) url += `&y=${y}`;
+  if (t) url += `&type=${t}`;
+
+  loader.style.display = "block";
+  movies.innerHTML = "";
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  loader.style.display = "none";
+
+  if (data.Response === "False") {
+    error.innerText = data.Error;
+    return;
+  }
+
+  error.innerText = "";
+
+  data.Search.forEach(movie => {
+    movies.innerHTML += `
+      <div class="col-md-3 mb-4">
+        <div class="card bg-dark text-white" onclick="showDetails('${movie.imdbID}')">
+          <img src="${movie.Poster}" class="card-img-top">
+          <div class="card-body">
+            <h6>${movie.Title}</h6>
+            <p>${movie.Year}</p>
+            <span class="fav-btn" onclick="event.stopPropagation(); addFav('${movie.Title}','${movie.Poster}')">❤️</span>
+          </div>
+        </div>
+      </div>
+    `;
+  });
+}
+
+// Pagination
+function nextPage() {
+  page++;
+  searchMovies();
+}
+function prevPage() {
+  if (page > 1) {
+    page--;
+    searchMovies();
+  }
+}
+
+// Details
+async function showDetails(id) {
+  const res = await fetch(`https://www.omdbapi.com/?i=${id}&apikey=${apiKey}`);
+  const data = await res.json();
+
+  modalTitle.innerText = data.Title;
+  modalDetails.innerText = `Year: ${data.Year} | Genre: ${data.Genre} | Rating: ${data.imdbRating}`;
+
+  trailerLink.href = `https://www.youtube.com/results?search_query=${data.Title} trailer`;
+
+  new bootstrap.Modal(document.getElementById("movieModal")).show();
+}
+</script>
+
+</body>
+</html>
